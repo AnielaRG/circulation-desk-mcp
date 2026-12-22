@@ -15,6 +15,10 @@ For anything that touches more than one file, first list the files, the
 approach and any open question, then wait for approval. A single-file change
 may go straight ahead.
 
+Write the plan as a list: one item per file or decision, one line each, with a
+short explanation underneath only when the reason is not obvious. Put open
+questions last, one per item, each answerable with a short reply.
+
 **2. Every behaviour change comes with tests.**
 List the test cases by name in the plan, so the maintainer approves what
 "working" means before any code is written. Tests use pytest with the anyio
@@ -90,7 +94,8 @@ Leave the change in the working tree for review.
 
 ## Report
 
-After every change, report in this order:
+After every change, report in this order, as bullet lists with one line per
+item and an explanation underneath only where needed:
 
 1. **Files changed** — one line each.
 2. **Non-obvious decisions** — at most five, one line each: choices a reader
