@@ -74,13 +74,17 @@ than restating a value — a restated value goes stale silently.
   it and what it returns.
 - Input constraints are declared in the signature with `Annotated` and
   Pydantic `Field`, matching the API's limits.
-- Read-only tools are annotated `read_only_hint=True`; tools that change data
-  are annotated `destructive_hint=True`.
+- Read-only tools are annotated `read_only_hint=True` and `open_world_hint=False`
+  (they act only on this library's data); tools that change data are annotated
+  `destructive_hint=True`.
 - Every API failure (error status, timeout, API not reachable) reaches the
   model as a `ToolError` carrying the API's message. No exception escapes a
   tool unhandled.
 - Nothing writes to stdout: with the stdio transport it carries the protocol.
   Log with `logging`, which writes to stderr.
+- Tools return only the member data the agent needs to identify a member (id
+  and name), never the email address: personal data the agent does not need
+  stays out of the model's context.
 
 **Testing**
 
