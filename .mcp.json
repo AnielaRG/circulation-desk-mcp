@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "circulation-desk": {
+      "command": "uv",
+      "args": ["run", "circulation-desk-mcp"],
+      "env": { "API_URL": "http://localhost:3000" }
+    }
+  }
+}
