@@ -1,5 +1,7 @@
 # circulation-desk-mcp
 
+[![CI](https://github.com/AnielaRG/circulation-desk-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/AnielaRG/circulation-desk-mcp/actions/workflows/ci.yml)
+
 An MCP server, written in Python, that gives AI agents such as Claude Code
 read access to the [Circulation Desk API](https://github.com/AnielaRG/circulation-desk-api),
 a NestJS backend for a small library circulation system.
@@ -21,14 +23,14 @@ PostgreSQL
 
 All tools are read-only.
 
-| Tool | What it does | API endpoint |
-|---|---|---|
-| `list_overdue_loans` | Loans past their due date, longest overdue first | `GET /loans/overdue` |
-| `list_books` | The catalogue, sorted by title | `GET /books` |
-| `get_book` | One book by id | `GET /books/:id` |
-| `get_member` | One member by id: id and name only | `GET /members/:id` |
-| `list_member_loans` | A member's loans, optionally filtered by status | `GET /members/:id/loans` |
-| `get_loan` | One loan by id | `GET /loans/:id` |
+| Tool                 | What it does                                     | API endpoint             |
+| -------------------- | ------------------------------------------------ | ------------------------ |
+| `list_overdue_loans` | Loans past their due date, longest overdue first | `GET /loans/overdue`     |
+| `list_books`         | The catalogue, sorted by title                   | `GET /books`             |
+| `get_book`           | One book by id                                   | `GET /books/:id`         |
+| `get_member`         | One member by id: id and name only               | `GET /members/:id`       |
+| `list_member_loans`  | A member's loans, optionally filtered by status  | `GET /members/:id/loans` |
+| `get_loan`           | One loan by id                                   | `GET /loans/:id`         |
 
 Lists are paginated (`page`, `limit` up to 100) and return
 `items`, `total`, `page` and `limit`. Results come back both as text and as
@@ -147,7 +149,6 @@ A second hook logs every tool call to a local, uncommitted audit log.
   agent showed both gaps; they are the next change in the API.
 - **Read-only for now.** Tools to borrow and return books are planned.
 - **stdio only.** The Streamable HTTP transport is not set up yet.
-- **No CI yet** for this repository.
 
 ## Tested with
 
