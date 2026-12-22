@@ -44,6 +44,9 @@ explain why. Do not silently fix it.
 - Be concise. Do not restate the question.
 - Explain the mechanism, not only the recipe. Assume an experienced reader.
 - Every recommendation states its trade-off.
+- Write plans, reports and review findings as bullet lists: one line per item,
+  with a short explanation underneath only when the item needs one. No long
+  paragraphs; group items under short headings when there are more than five.
 
 ## Stating facts about this project
 
