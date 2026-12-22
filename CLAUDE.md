@@ -67,8 +67,9 @@ than restating a value — a restated value goes stale silently.
 - The server reaches data only through `ApiClient` and the REST API, never
   the database. Business rules and validation of state stay in the API.
 - Each tool is a thin adapter: validate input, call one endpoint, return the
-  result. Parameters are snake_case; `ApiClient` sends the API's camelCase
-  fields and drops `None` values.
+  result. Parameters are snake_case; each tool builds the request body with
+  the API's camelCase field names. `ApiClient` drops `None` query parameters;
+  request bodies are sent as given.
 - Tool docstrings are written for the model: what the tool does, when to use
   it and what it returns.
 - Input constraints are declared in the signature with `Annotated` and
