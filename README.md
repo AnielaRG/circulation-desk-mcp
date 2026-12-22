@@ -1,3 +1,155 @@
 # circulation-desk-mcp
 
-MCP server (Python) exposing the Circulation Desk API to AI agents. Work in progress.
+An MCP server, written in Python, that gives AI agents such as Claude Code
+read access to the [Circulation Desk API](https://github.com/AnielaRG/circulation-desk-api),
+a NestJS backend for a small library circulation system.
+
+```
+Claude Code
+    │  MCP over stdio
+    ▼
+circulation-desk-mcp   (Python, MCP SDK v2)
+    │  HTTP (httpx)
+    ▼
+circulation-desk-api   (NestJS)
+    │
+    ▼
+PostgreSQL
+```
+
+## Tools
+
+All tools are read-only.
+
+| Tool | What it does | API endpoint |
+|---|---|---|
+| `list_overdue_loans` | Loans past their due date, longest overdue first | `GET /loans/overdue` |
+| `list_books` | The catalogue, sorted by title | `GET /books` |
+| `get_book` | One book by id | `GET /books/:id` |
+| `get_member` | One member by id: id and name only | `GET /members/:id` |
+| `list_member_loans` | A member's loans, optionally filtered by status | `GET /members/:id/loans` |
+| `get_loan` | One loan by id | `GET /loans/:id` |
+
+Lists are paginated (`page`, `limit` up to 100) and return
+`items`, `total`, `page` and `limit`. Results come back both as text and as
+structured content.
+
+## Running it
+
+Requirements: [uv](https://docs.astral.sh/uv/), Docker and Node.js for the API.
+
+1. Start the API and load the demo data (in `circulation-desk-api`):
+
+   ```bash
+   docker compose up -d
+   npm run start:dev
+   docker compose exec -T db psql -U postgres -d circulation_desk < docker/seed-dev.sql
+   ```
+
+2. Install this server:
+
+   ```bash
+   uv sync
+   ```
+
+3. Open Claude Code in this repository. It reads `.mcp.json`, asks you to
+   approve the `circulation-desk` server, and `/mcp` then lists its six tools.
+   The server reads the API address from `API_URL`
+   (default `http://localhost:3000`).
+
+To use it from any directory instead:
+
+```bash
+claude mcp add circulation-desk -e API_URL=http://localhost:3000 \
+  -- uv --directory /path/to/circulation-desk-mcp run circulation-desk-mcp
+```
+
+Claude Code asks before each tool call. Since every tool is read-only, it is
+safe to allow them for the project.
+
+## Example
+
+> **Which loans are overdue? Group them by member.**
+>
+> The agent calls `list_overdue_loans` and groups the three overdue loans:
+> two for Anna Nowak, one for Jan Kowalski.
+
+> **Is The Time Machine available?**
+>
+> The agent calls `list_books`, finds the book, and checks it against the
+> overdue loans. It answers that the book is not overdue, but that it cannot
+> confirm availability: no tool shows loans by book, and loans that are out but
+> not yet due are listed only per member.
+
+The second answer is the intended behaviour: the agent reports what the tools
+cannot tell it instead of guessing. It also points at the API's two gaps (see
+[Known limitations](#known-limitations)).
+
+## Design decisions
+
+**The server calls the REST API, never the database.** Business rules (one
+active loan per book, at most three per member) and validation stay in one
+place, the agent gets no direct database access, and the server stays a thin
+adapter that is easy to test and replace.
+
+**Python adapter, TypeScript API.** The two meet at a plain HTTP contract, so
+each side can use the stack that suits it.
+
+**The tool contract is designed by hand.** Names, docstrings, parameter types
+and annotations are what the model reads, so they are treated as an interface.
+Docstrings say what a tool does, when to use it, what it returns and where its
+ids come from. Input constraints are declared with `Annotated` and Pydantic
+`Field` (page ≥ 1, limit 1–100, ids as UUIDs, status as an enum), so invalid
+input is rejected before any request is sent.
+
+**Errors the model can read.** Every API failure (an error status, a timeout,
+an unreachable API, a malformed response) becomes an `ApiError` with a
+readable message, usually the API's own. Tools turn it into a `ToolError`, so
+the model receives that message as a tool error. Anything else is treated by
+the SDK as a crash: the model sees only a generic error and the server logs
+the traceback.
+
+**Only the member data the agent needs.** `get_member` returns an allowlist of
+fields (id and name). The email address never reaches the model, and a new
+field added to the API does not either until it is added on purpose.
+
+**Structured results.** Tools return the API's JSON as a dict, so clients
+receive it as structured content as well as text.
+
+**Tests go through the protocol.** Tool tests call the server through the
+SDK's in-memory client, with a fake API client or with `respx` mocking HTTP at
+the network boundary. `ApiClient` has its own tests for every failure path.
+
+```bash
+uv run pytest -m "not integration"
+uv run ruff check && uv run ruff format --check
+```
+
+## How it was built
+
+The project uses Claude Code with role-separated subagents defined in
+`.claude/agents/`: an implementer (the only agent that writes files), a
+reviewer, a debugger and a tutor. Every tool contract, the error mapping and
+the read/write split were decided by hand; the implementer wrote the bodies
+and tests, the reviewer checked each change, and every change was reviewed
+again before its commit.
+
+A `PreToolUse` hook (`.claude/hooks/block-actions.mjs`) stops agents from
+committing, pushing, changing files through the shell, editing `uv.lock` or
+deleting recursively, and asks before dependency or `pyproject.toml` changes.
+A second hook logs every tool call to a local, uncommitted audit log.
+`CLAUDE.md` records the conventions the agents follow.
+
+## Known limitations
+
+- **No member search and no book availability.** The API has no member list or
+  search, and no way to see whether a book is on loan. Conversations with the
+  agent showed both gaps; they are the next change in the API.
+- **Read-only for now.** Tools to borrow and return books are planned.
+- **stdio only.** The Streamable HTTP transport is not set up yet.
+- **No CI yet** for this repository.
+
+## Tested with
+
+Python 3.13, MCP Python SDK 2.4.0 and Claude Code. MCP Inspector connected over
+protocol version 2025-11-25.
