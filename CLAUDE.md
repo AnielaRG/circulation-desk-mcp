@@ -73,6 +73,9 @@ than restating a value — a restated value goes stale silently.
   result. Parameters are snake_case; each tool builds the request body with
   the API's camelCase field names. `ApiClient` drops `None` query parameters;
   request bodies are sent as given.
+- Tools live in `tools/<domain>.py` and are registered by a
+  `register_<domain>_tools(mcp, api)` function that `create_server` calls; shared
+  parameter types and annotations live in `common.py`.
 - Tool docstrings are written for the model: what the tool does, when to use
   it and what it returns.
 - Input constraints are declared in the signature with `Annotated` and

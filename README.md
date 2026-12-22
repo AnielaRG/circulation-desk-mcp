@@ -69,6 +69,22 @@ claude mcp add circulation-desk -e API_URL=http://localhost:3000 \
 Claude Code asks before each tool call. Since every tool is read-only, it is
 safe to allow them for the project.
 
+## Project layout
+
+```
+src/circulation_desk_mcp/
+├── __init__.py      package marker
+├── __main__.py      entry point, starts the stdio server
+├── api_client.py    HTTP client for the API, maps failures to ApiError
+├── common.py        shared parameter types and annotations
+├── server.py        create_server, registers the tool modules
+└── tools/
+    ├── __init__.py  package marker
+    ├── books.py     book tools
+    ├── members.py   member tools
+    └── loans.py     loan tools
+```
+
 ## Example
 
 > **Which loans are overdue? Group them by member.**
