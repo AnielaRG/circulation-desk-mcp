@@ -9,3 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .DS_Store
+
+# Claude Code: local settings and the audit log
+.claude/**/*.local.*
+/.claude/audit/
