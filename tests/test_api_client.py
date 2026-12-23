@@ -149,9 +149,9 @@ async def test_empty_message_list_falls_back(
 async def test_empty_success_body_returns_none(
     client: ApiClient, respx_mock: respx.MockRouter
 ) -> None:
-    respx_mock.post(f"{BASE_URL}/loans/1/return").respond(204)
+    respx_mock.post(f"{BASE_URL}/things/1/action").respond(204)
 
-    assert await client.post("/loans/1/return") is None
+    assert await client.post("/things/1/action") is None
 
 
 async def test_non_json_success_body_raises_api_error(

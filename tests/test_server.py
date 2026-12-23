@@ -26,15 +26,22 @@ PAYLOAD = {
 
 
 class FakeApi:
-    """Stands in for ApiClient: records get() calls and returns a payload or raises an error."""
+    """Stands in for ApiClient: records get() and post() calls, returns a payload or raises."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any] | None]] = []
+        self.posts: list[tuple[str, dict[str, Any] | None]] = []
         self.payload: Any = PAYLOAD
         self.error: ApiError | None = None
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         self.calls.append((path, params))
+        if self.error:
+            raise self.error
+        return self.payload
+
+    async def post(self, path: str, json: dict[str, Any] | None = None) -> Any:
+        self.posts.append((path, json))
         if self.error:
             raise self.error
         return self.payload
@@ -56,14 +63,10 @@ async def client(fake_api: FakeApi) -> AsyncIterator[Client]:
         yield mcp_client
 
 
-async def test_tool_is_listed_with_title_annotation_and_bounds(client: Client) -> None:
+async def test_overdue_loans_declares_page_and_limit_bounds(client: Client) -> None:
     tools = (await client.list_tools()).tools
 
-    assert "list_overdue_loans" in [tool.name for tool in tools]
     tool = next(tool for tool in tools if tool.name == "list_overdue_loans")
-    assert tool.title == "List overdue loans"
-    assert tool.annotations is not None
-    assert tool.annotations.read_only_hint is True
     properties = tool.input_schema["properties"]
     assert properties["page"]["minimum"] == 1
     assert properties["limit"]["minimum"] == 1
@@ -142,6 +145,7 @@ LOAN_ID = "33333333-3333-4333-8333-333333333333"
 
 # (tool name, arguments, expected API path, expected params as the tool passes them)
 TOOL_CASES = [
+    ("list_overdue_loans", {}, "/loans/overdue", {"page": 1, "limit": 20}),
     ("list_books", {}, "/books", {"page": 1, "limit": 20}),
     ("get_book", {"book_id": BOOK_ID}, f"/books/{BOOK_ID}", None),
     ("get_member", {"member_id": MEMBER_ID}, f"/members/{MEMBER_ID}", None),
@@ -154,25 +158,30 @@ TOOL_CASES = [
     ("get_loan", {"loan_id": LOAN_ID}, f"/loans/{LOAN_ID}", None),
 ]
 TOOL_IDS = [case[0] for case in TOOL_CASES]
-TOOL_TITLES = {
-    "list_overdue_loans": "List overdue loans",
-    "list_books": "List books",
-    "get_book": "Get book",
-    "get_member": "Get member",
-    "list_member_loans": "List member loans",
-    "get_loan": "Get loan",
+# tool name -> (title, read_only_hint, destructive_hint, idempotent_hint)
+TOOL_ANNOTATIONS = {
+    "list_overdue_loans": ("List overdue loans", True, None, None),
+    "list_books": ("List books", True, None, None),
+    "get_book": ("Get book", True, None, None),
+    "get_member": ("Get member", True, None, None),
+    "list_member_loans": ("List member loans", True, None, None),
+    "get_loan": ("Get loan", True, None, None),
+    "borrow_book": ("Borrow book", False, False, False),
+    "return_loan": ("Return loan", False, True, False),
 }
 
 
 async def test_tools_are_listed_with_titles_and_annotations(client: Client) -> None:
     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
 
-    assert set(tools) == set(TOOL_TITLES)
-    for name, title in TOOL_TITLES.items():
+    assert set(tools) == set(TOOL_ANNOTATIONS)
+    for name, (title, read_only, destructive, idempotent) in TOOL_ANNOTATIONS.items():
         assert tools[name].title == title
         annotations = tools[name].annotations
         assert annotations is not None
-        assert annotations.read_only_hint is True
+        assert annotations.read_only_hint is read_only
+        assert annotations.destructive_hint is destructive
+        assert annotations.idempotent_hint is idempotent
         assert annotations.open_world_hint is False
 
 
@@ -192,6 +201,8 @@ async def test_tool_calls_right_path_and_params(
 
     assert not result.is_error
     assert fake_api.calls == [(path, params)]
+    # Every tool in TOOL_CASES is read-only, so none may write.
+    assert fake_api.posts == []
 
 
 @pytest.mark.parametrize("status", ["current", "overdue", "returned"])
@@ -294,3 +305,117 @@ async def test_member_loans_without_status_sends_no_status_param(
 
     assert not result.is_error
     assert dict(route.calls.last.request.url.params) == {"page": "1", "limit": "20"}
+
+
+LOAN = {
+    "id": LOAN_ID,
+    "bookId": BOOK_ID,
+    "memberId": MEMBER_ID,
+    "loanedAt": "2026-01-01T00:00:00Z",
+    "dueAt": "2026-01-15T00:00:00Z",
+    "returnedAt": None,
+}
+BORROW_ARGS = {"book_id": BOOK_ID, "member_id": MEMBER_ID}
+BORROW_BODY = {"bookId": BOOK_ID, "memberId": MEMBER_ID}
+
+
+async def test_borrow_book_posts_new_loan(client: Client, fake_api: FakeApi) -> None:
+    fake_api.payload = LOAN
+
+    result = await client.call_tool("borrow_book", BORROW_ARGS)
+
+    assert not result.is_error
+    assert fake_api.posts == [("/loans", BORROW_BODY)]
+    assert result.structured_content == LOAN
+
+
+async def test_return_loan_posts_without_body(client: Client, fake_api: FakeApi) -> None:
+    fake_api.payload = {**LOAN, "returnedAt": "2026-01-10T00:00:00Z"}
+
+    result = await client.call_tool("return_loan", {"loan_id": LOAN_ID})
+
+    assert not result.is_error
+    assert fake_api.posts == [(f"/loans/{LOAN_ID}/return", None)]
+    assert result.structured_content == fake_api.payload
+
+
+@pytest.mark.parametrize(
+    "name, args, status, message",
+    [
+        ("borrow_book", BORROW_ARGS, 409, "Book is already on loan"),
+        ("borrow_book", BORROW_ARGS, 404, "Book not found"),
+        ("borrow_book", BORROW_ARGS, 404, "Member not found"),
+        ("return_loan", {"loan_id": LOAN_ID}, 409, "Loan is already returned"),
+        ("return_loan", {"loan_id": LOAN_ID}, 404, "Loan not found"),
+    ],
+    ids=[
+        "borrow_book-409-already-on-loan",
+        "borrow_book-404-book",
+        "borrow_book-404-member",
+        "return_loan-409-already-returned",
+        "return_loan-404-loan",
+    ],
+)
+async def test_write_tool_api_error_becomes_tool_error(
+    client: Client,
+    fake_api: FakeApi,
+    name: str,
+    args: dict[str, Any],
+    status: int,
+    message: str,
+) -> None:
+    fake_api.error = ApiError(message, status=status)
+
+    result = await client.call_tool(name, args)
+
+    assert result.is_error
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert content.text.endswith(message)
+
+
+@pytest.mark.parametrize(
+    "name, args, id_arg",
+    [
+        ("borrow_book", {"book_id": "not-a-uuid", "member_id": MEMBER_ID}, "book_id"),
+        ("borrow_book", {"book_id": BOOK_ID, "member_id": "not-a-uuid"}, "member_id"),
+        ("return_loan", {"loan_id": "not-a-uuid"}, "loan_id"),
+    ],
+    ids=["borrow_book-book_id", "borrow_book-member_id", "return_loan-loan_id"],
+)
+async def test_write_tool_invalid_uuid_is_rejected_before_api_call(
+    client: Client, fake_api: FakeApi, name: str, args: dict[str, Any], id_arg: str
+) -> None:
+    result = await client.call_tool(name, args)
+
+    assert result.is_error
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert id_arg in content.text
+    assert fake_api.posts == []
+
+
+async def test_borrow_book_sends_json_body_through_real_client(
+    real_api: ApiClient, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.post("http://api.test/loans").respond(201, json=LOAN)
+
+    async with Client(create_server(real_api)) as client:
+        result = await client.call_tool("borrow_book", BORROW_ARGS)
+
+    assert not result.is_error
+    assert json.loads(route.calls.last.request.content) == BORROW_BODY
+    assert result.structured_content == LOAN
+
+
+async def test_return_loan_sends_no_body_through_real_client(
+    real_api: ApiClient, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.post(f"http://api.test/loans/{LOAN_ID}/return").respond(200, json=LOAN)
+
+    async with Client(create_server(real_api)) as client:
+        result = await client.call_tool("return_loan", {"loan_id": LOAN_ID})
+
+    assert not result.is_error
+    assert route.calls.last.request.content == b""
+    assert result.structured_content == LOAN

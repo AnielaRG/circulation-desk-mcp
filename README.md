@@ -3,7 +3,7 @@
 [![CI](https://github.com/AnielaRG/circulation-desk-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/AnielaRG/circulation-desk-mcp/actions/workflows/ci.yml)
 
 An MCP server, written in Python, that gives AI agents such as Claude Code
-read access to the [Circulation Desk API](https://github.com/AnielaRG/circulation-desk-api),
+access to the [Circulation Desk API](https://github.com/AnielaRG/circulation-desk-api),
 a NestJS backend for a small library circulation system.
 
 ```
@@ -21,7 +21,7 @@ PostgreSQL
 
 ## Tools
 
-All tools are read-only.
+Six tools only read data. `borrow_book` and `return_loan` change data.
 
 | Tool                 | What it does                                     | API endpoint             |
 | -------------------- | ------------------------------------------------ | ------------------------ |
@@ -31,6 +31,8 @@ All tools are read-only.
 | `get_member`         | One member by id: id and name only               | `GET /members/:id`       |
 | `list_member_loans`  | A member's loans, optionally filtered by status  | `GET /members/:id/loans` |
 | `get_loan`           | One loan by id                                   | `GET /loans/:id`         |
+| `borrow_book`        | Lend a book to a member (changes data)           | `POST /loans`            |
+| `return_loan`        | Mark a loan as returned (changes data)           | `POST /loans/:id/return` |
 
 Lists are paginated (`page`, `limit` up to 100) and return
 `items`, `total`, `page` and `limit`. Results come back both as text and as
@@ -55,7 +57,7 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker and Node.js for the API.
    ```
 
 3. Open Claude Code in this repository. It reads `.mcp.json`, asks you to
-   approve the `circulation-desk` server, and `/mcp` then lists its six tools.
+   approve the `circulation-desk` server, and `/mcp` then lists its eight tools.
    The server reads the API address from `API_URL`
    (default `http://localhost:3000`).
 
@@ -66,8 +68,9 @@ claude mcp add circulation-desk -e API_URL=http://localhost:3000 \
   -- uv --directory /path/to/circulation-desk-mcp run circulation-desk-mcp
 ```
 
-Claude Code asks before each tool call. Since every tool is read-only, it is
-safe to allow them for the project.
+Claude Code asks before each tool call. The read tools are safe to allow for
+the project. Approve `borrow_book` and `return_loan` on every call, because
+they change data.
 
 ## Project layout
 
@@ -99,9 +102,28 @@ src/circulation_desk_mcp/
 > confirm availability: no tool shows loans by book, and loans that are out but
 > not yet due are listed only per member.
 
-The second answer is the intended behaviour: the agent reports what the tools
-cannot tell it instead of guessing. It also points at the API's two gaps (see
-[Known limitations](#known-limitations)).
+> **Jan returned Lalka.**
+>
+> The agent finds Jan's loan of *Lalka* in the overdue list and calls
+> `return_loan` with that loan's id. Claude Code shows the call and its
+> arguments and waits for approval. Once approved, the agent confirms the return
+> and notes that the book came back three days late.
+
+> **Lend Quo Vadis to Piotr Zieliński.**
+>
+> The agent finds the book with `list_books`, but Piotr is not in the overdue
+> list, the only place where it can match a member's name to an id. It asks
+> for his member id instead of guessing one.
+
+> **Lend Quo Vadis to Jan Kowalski.** (Jan already has three active loans.)
+>
+> The call is approved, but the API rejects it with "Member already has 3 active
+> loans", and the agent passes that reason on. The API's rules still decide
+> every write, even an approved one.
+
+The second and fourth answers are the intended behaviour: the agent reports
+what the tools cannot tell it instead of guessing. Together they point at the
+API's two gaps (see [Known limitations](#known-limitations)).
 
 ## Design decisions
 
@@ -163,7 +185,6 @@ A second hook logs every tool call to a local, uncommitted audit log.
 - **No member search and no book availability.** The API has no member list or
   search, and no way to see whether a book is on loan. Conversations with the
   agent showed both gaps; they are the next change in the API.
-- **Read-only for now.** Tools to borrow and return books are planned.
 - **stdio only.** The Streamable HTTP transport is not set up yet.
 
 ## Tested with
