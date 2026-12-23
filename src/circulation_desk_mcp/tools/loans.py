@@ -4,9 +4,10 @@ from typing import Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 
 from ..api_client import ApiClient, ApiError
-from ..common import READ_ONLY, Limit, LoanId, Page
+from ..common import READ_ONLY, BookId, Limit, LoanId, MemberId, Page
 
 
 def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
@@ -39,6 +40,56 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
         """
         try:
             loan = await api.get(f"/loans/{loan_id}")
+        except ApiError as e:
+            raise ToolError(str(e)) from e
+        return loan
+
+    @mcp.tool(
+        title="Borrow book",
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=False,
+            open_world_hint=False,
+        ),
+    )
+    async def borrow_book(book_id: BookId, member_id: MemberId) -> dict[str, Any]:
+        """Lend a book to a member by creating a new loan. This changes data.
+
+        Use it only when asked to lend a specific book to a specific member. Book ids come
+        from list_books; member ids from list_overdue_loans and get_loan. If you do not
+        have the member's id, ask the user instead of guessing. Returns the new loan: its
+        id, bookId, memberId, loanedAt, dueAt and returnedAt (null). Fails if the book or
+        member does not exist, if the book is already on loan, or if the member has reached
+        the limit of active loans; the error message says which. If the call times out,
+        the loan may already exist: check list_member_loans before trying again.
+        """
+        try:
+            loan = await api.post("/loans", {"bookId": str(book_id), "memberId": str(member_id)})
+        except ApiError as e:
+            raise ToolError(str(e)) from e
+        return loan
+
+    @mcp.tool(
+        title="Return loan",
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=True,
+            idempotent_hint=False,
+            open_world_hint=False,
+        ),
+    )
+    async def return_loan(loan_id: LoanId) -> dict[str, Any]:
+        """Mark a loan as returned by setting its returnedAt. This changes data.
+
+        It cannot be undone with these tools. Use it only when asked to return a specific
+        loan. Loan ids come from list_member_loans and list_overdue_loans. Returns the
+        updated loan: its id, bookId, memberId, loanedAt, dueAt and returnedAt. Fails if the
+        loan does not exist or was already returned. If the call times out, the loan may
+        already be returned: check get_loan before trying again.
+        """
+        try:
+            loan = await api.post(f"/loans/{loan_id}/return")
         except ApiError as e:
             raise ToolError(str(e)) from e
         return loan

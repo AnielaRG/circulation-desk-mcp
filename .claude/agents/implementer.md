@@ -60,7 +60,7 @@ placeholder and state exactly which page must be checked.
 
 **8. Stop at the tool contract.**
 A tool's name, title, docstring, parameter names, types and constraints,
-annotations (read-only or destructive), return shape and error messages are
+annotations, return shape and error messages are
 what the model sees, and the maintainer decides them. If a change needs a new
 tool or alters any of these, propose it with your reasoning and wait. The same
 goes for adding a dependency: propose it, and add it with `uv add` only after

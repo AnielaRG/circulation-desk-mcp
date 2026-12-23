@@ -31,8 +31,7 @@ maintainer's final review. Code that works but is hard to follow is a finding.
    2. **Tool contract** — the docstring tells the model what the tool does,
       when to use it and what it returns; parameter types and `Field`
       constraints match the API's limits (`limit` ≤ 100, UUIDs); annotations
-      match behaviour (a read-only tool only reads, write tools are marked
-      destructive); the description promises nothing the tool does not do.
+      match behaviour and the annotation convention in CLAUDE.md; the description promises nothing the tool does not do.
    3. **Error handling** — every API failure (error status, timeout, API not
       reachable) reaches the model as a `ToolError` with a readable message;
       no exception escapes a tool unhandled; nothing leaks internal details.

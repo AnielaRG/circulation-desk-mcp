@@ -80,9 +80,12 @@ than restating a value — a restated value goes stale silently.
   it and what it returns.
 - Input constraints are declared in the signature with `Annotated` and
   Pydantic `Field`, matching the API's limits.
-- Read-only tools are annotated `read_only_hint=True` and `open_world_hint=False`
-  (they act only on this library's data); tools that change data are annotated
-  `destructive_hint=True`.
+- Every tool sets `open_world_hint=False`: tools act only on this library's
+  data. Read-only tools set `read_only_hint=True`. Tools that change data set
+  `read_only_hint=False`, `destructive_hint=True` when they modify or remove
+  existing records and `False` when they only add new ones, and
+  `idempotent_hint=False`. This is deliberately stricter than the MCP
+  definition: a repeat that only an API rule rejects is not treated as safe.
 - Every API failure (error status, timeout, API not reachable) reaches the
   model as a `ToolError` carrying the API's message. No exception escapes a
   tool unhandled.
