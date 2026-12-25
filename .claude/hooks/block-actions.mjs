@@ -1,6 +1,7 @@
 // Claude Code PreToolUse hook: denies actions reserved for the maintainer.
 //
-// Copied from the circulation-desk web app, where its tests live. Changes in this copy:
+// Copied from the circulation-desk web app, where its full tests live;
+// tests/test_hooks.py covers the main rules and what differs here. Changes in this copy:
 // no src/app/ rule; uv add and uv remove ask; uv.lock is never edited by hand and edits to
 // pyproject.toml ask.
 //
