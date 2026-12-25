@@ -6,7 +6,9 @@ An MCP server, written in Python, that exposes the Circulation Desk library
 API to AI agents as tools. The API is a separate repository,
 `circulation-desk-api` (NestJS and PostgreSQL); this server calls its REST
 endpoints and holds no business rules of its own. Read `README.md` for the
-tools and design decisions.
+tools and design decisions. Planned work for all three repositories is in
+`docs/roadmap.md` of the web app, `circulation-desk`; tasks for this server are
+marked `repo: mcp`.
 
 Clarity outranks speed: prefer the simplest code that solves the task, and say
 so when a change has grown too large to review comfortably.
