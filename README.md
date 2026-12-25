@@ -184,7 +184,8 @@ A second hook logs every tool call to a local, uncommitted audit log.
 
 - **No member search and no book availability.** The API has no member list or
   search, and no way to see whether a book is on loan. Conversations with the
-  agent showed both gaps; they are the next change in the API.
+  agent showed both gaps; closing them is planned in the shared
+  [roadmap](https://github.com/AnielaRG/circulation-desk/blob/main/docs/roadmap.md).
 - **stdio only.** The Streamable HTTP transport is not set up yet.
 
 ## Tested with
