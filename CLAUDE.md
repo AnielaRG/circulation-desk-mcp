@@ -93,9 +93,9 @@ than restating a value — a restated value goes stale silently.
   tool unhandled.
 - Nothing writes to stdout: with the stdio transport it carries the protocol.
   Log with `logging`, which writes to stderr.
-- Tools return only the member data the agent needs to identify a member (id
-  and name), never the email address: personal data the agent does not need
-  stays out of the model's context.
+- Tools return only the member data the agent needs to identify a member (id,
+  name and card number), never the email address: personal data the agent does
+  not need stays out of the model's context.
 
 **Testing**
 

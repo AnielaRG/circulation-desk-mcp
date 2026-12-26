@@ -21,14 +21,15 @@ PostgreSQL
 
 ## Tools
 
-Six tools only read data. `borrow_book` and `return_loan` change data.
+Seven tools only read data. `borrow_book` and `return_loan` change data.
 
 | Tool                 | What it does                                     | API endpoint             |
 | -------------------- | ------------------------------------------------ | ------------------------ |
 | `list_overdue_loans` | Loans past their due date, longest overdue first | `GET /loans/overdue`     |
 | `list_books`         | The catalogue, sorted by title                   | `GET /books`             |
 | `get_book`           | One book by id                                   | `GET /books/:id`         |
-| `get_member`         | One member by id: id and name only               | `GET /members/:id`       |
+| `find_members`       | Members by words from their name                 | `GET /members`           |
+| `get_member`         | One member by id: id, name and card number only  | `GET /members/:id`       |
 | `list_member_loans`  | A member's loans, optionally filtered by status  | `GET /members/:id/loans` |
 | `get_loan`           | One loan by id                                   | `GET /loans/:id`         |
 | `borrow_book`        | Lend a free copy to a member (changes data)      | `POST /loans`            |
@@ -57,7 +58,7 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker and Node.js for the API.
    ```
 
 3. Open Claude Code in this repository. It reads `.mcp.json`, asks you to
-   approve the `circulation-desk` server, and `/mcp` then lists its eight tools.
+   approve the `circulation-desk` server, and `/mcp` then lists its nine tools.
    The server reads the API address from `API_URL`
    (default `http://localhost:3000`).
 
@@ -109,11 +110,18 @@ src/circulation_desk_mcp/
 > arguments and waits for approval. Once approved, the agent confirms the return
 > and notes that the book came back three days late.
 
-> **Lend Quo Vadis to Piotr Zieliński.**
+> **Wypożycz Quo Vadis Annie Nowak.** (Lend Quo Vadis to Anna Nowak.)
 >
-> The agent finds the book with `list_books`, but Piotr is not in the overdue
-> list, the only place where it can match a member's name to an id. It asks
-> for his member id instead of guessing one.
+> The agent calls `find_members` and gets two members called Anna Nowak. It
+> lends nothing and asks which card number is meant, M-000002 or M-000009.
+> After the answer it calls `borrow_book`, and once approved it names the copy
+> to hand over and the due date.
+
+> **Wypożycz The Time Machine Piotrowi Zielińskiemu.** (Lend The Time Machine
+> to Piotr Zieliński.)
+>
+> The agent searches for the base form of the name, finds one member and asks
+> for approval to lend the book.
 
 > **Lend Quo Vadis to Jan Kowalski.** (Jan already has three active loans.)
 >
@@ -121,9 +129,9 @@ src/circulation_desk_mcp/
 > loans", and the agent passes that reason on. The API's rules still decide
 > every write, even an approved one.
 
-The second and fourth answers are the intended behaviour: the agent reports
-what the tools cannot tell it instead of guessing. Together they point at the
-API's two gaps (see [Known limitations](#known-limitations)).
+The second answer still shows a gap, book availability (see
+[Known limitations](#known-limitations)). Asking for the card number is the
+intended behaviour: the agent does not choose between two people.
 
 ## Design decisions
 
@@ -149,8 +157,10 @@ the model receives that message as a tool error. Anything else is treated by
 the SDK as a crash: the model sees only a generic error and the server logs
 the traceback.
 
-**Only the member data the agent needs.** `get_member` returns an allowlist of
-fields (id and name). The email address never reaches the model, and a new
+**Only the member data the agent needs.** `find_members`, `get_member` and the
+member inside each loan of `list_overdue_loans` use the same allowlist of fields
+(id, name and card number, where the API provides them). The card number tells
+apart members who share a name. The email address never reaches the model, and a new
 field added to the API does not either until it is added on purpose.
 
 **Structured results.** Tools return the API's JSON as a dict, so clients
@@ -182,9 +192,9 @@ A second hook logs every tool call to a local, uncommitted audit log.
 
 ## Known limitations
 
-- **No member search and no book availability.** The API has no member list or
-  search, and no way to see whether a book is on loan. Conversations with the
-  agent showed both gaps; closing them is planned in the shared
+- **No book availability.** The API now returns `availableCopies` and
+  `totalCopies`, but the tool descriptions do not explain them yet. Explaining
+  them is the next step in the shared
   [roadmap](https://github.com/AnielaRG/circulation-desk/blob/main/docs/roadmap.md).
 - **stdio only.** The Streamable HTTP transport is not set up yet.
 

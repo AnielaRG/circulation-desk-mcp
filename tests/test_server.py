@@ -24,6 +24,20 @@ PAYLOAD = {
     "limit": 20,
 }
 
+EXTRA_MEMBER_FIELDS = {
+    "createdAt": "2026-01-01T00:00:00Z",
+    "email": "ann@example.com",
+    "internalNote": "secret-note",
+}
+LEAKED_VALUES = (
+    "createdAt",
+    "2026-01-01T00:00:00Z",
+    "email",
+    "ann@example.com",
+    "internalNote",
+    "secret-note",
+)
+
 
 class FakeApi:
     """Stands in for ApiClient: records get() and post() calls, returns a payload or raises."""
@@ -95,6 +109,36 @@ async def test_result_matches_api_response(client: Client) -> None:
     assert json.loads(content.text) == PAYLOAD
 
 
+async def test_overdue_loans_drops_extra_member_fields_and_keeps_the_rest(
+    client: Client, fake_api: FakeApi
+) -> None:
+    loan = {
+        "id": "loan-1",
+        "book": {"id": 1, "title": "Zażółć gęślą jaźń"},
+        "dueAt": "2026-02-01T00:00:00Z",
+    }
+    fake_api.payload = {
+        "items": [{**loan, "member": {"id": 2, "name": "Ann", **EXTRA_MEMBER_FIELDS}}],
+        "total": 1,
+        "page": 1,
+        "limit": 20,
+    }
+
+    result = await client.call_tool("list_overdue_loans", {})
+
+    assert not result.is_error
+    assert result.structured_content == {
+        "items": [{**loan, "member": {"id": 2, "name": "Ann"}}],
+        "total": 1,
+        "page": 1,
+        "limit": 20,
+    }
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    for leaked in LEAKED_VALUES:
+        assert leaked not in content.text
+
+
 async def test_api_error_becomes_tool_error(client: Client, fake_api: FakeApi) -> None:
     fake_api.error = ApiError("Loan not found", status=404)
 
@@ -164,6 +208,7 @@ TOOL_ANNOTATIONS = {
     "list_books": ("List books", True, None, None),
     "get_book": ("Get book", True, None, None),
     "get_member": ("Get member", True, None, None),
+    "find_members": ("Find members", True, None, None),
     "list_member_loans": ("List member loans", True, None, None),
     "get_loan": ("Get loan", True, None, None),
     "borrow_book": ("Borrow book", False, False, False),
@@ -194,8 +239,9 @@ async def test_tool_calls_right_path_and_params(
     path: str,
     params: dict[str, Any] | None,
 ) -> None:
-    # get_member only returns id and name, so the fake must supply them.
-    fake_api.payload = {"id": MEMBER_ID, "name": "Ann"}
+    # get_member only returns id, name and cardNumber, so the fake must supply them;
+    # list_overdue_loans needs a list of items.
+    fake_api.payload = {"id": MEMBER_ID, "name": "Ann", "cardNumber": "M-000001", "items": []}
 
     result = await client.call_tool(name, args)
 
@@ -269,13 +315,8 @@ async def test_not_found_error_comes_back_as_tool_error(
 
 
 async def test_get_member_returns_only_documented_fields(client: Client, fake_api: FakeApi) -> None:
-    documented = {"id": MEMBER_ID, "name": "Zażółć"}
-    fake_api.payload = {
-        **documented,
-        "createdAt": "2026-01-01T00:00:00Z",
-        "email": "ann@example.com",
-        "internalNote": "secret-note",
-    }
+    documented = {"id": MEMBER_ID, "name": "Zażółć", "cardNumber": "M-000001"}
+    fake_api.payload = {**documented, **EXTRA_MEMBER_FIELDS}
 
     result = await client.call_tool("get_member", {"member_id": MEMBER_ID})
 
@@ -283,16 +324,101 @@ async def test_get_member_returns_only_documented_fields(client: Client, fake_ap
     assert result.structured_content == documented
     content = result.content[0]
     assert isinstance(content, TextContent)
-    leaked_values = (
-        "createdAt",
-        "2026-01-01T00:00:00Z",
-        "email",
-        "ann@example.com",
-        "internalNote",
-        "secret-note",
-    )
-    for leaked in leaked_values:
+    for leaked in LEAKED_VALUES:
         assert leaked not in content.text
+
+
+async def test_find_members_sends_search_page_and_limit(client: Client, fake_api: FakeApi) -> None:
+    fake_api.payload = {"items": [], "total": 0, "page": 2, "limit": 5}
+
+    result = await client.call_tool("find_members", {"search": "ann", "page": 2, "limit": 5})
+
+    assert not result.is_error
+    assert fake_api.calls == [("/members", {"search": "ann", "page": 2, "limit": 5})]
+    assert fake_api.posts == []
+
+
+async def test_find_members_sends_request_through_real_client(
+    real_api: ApiClient, respx_mock: respx.MockRouter
+) -> None:
+    payload = {"items": [], "total": 0, "page": 1, "limit": 20}
+    route = respx_mock.get("http://api.test/members").respond(json=payload)
+
+    async with Client(create_server(real_api)) as client:
+        result = await client.call_tool("find_members", {"search": "zażółć ann"})
+
+    assert not result.is_error
+    assert dict(route.calls.last.request.url.params) == {
+        "search": "zażółć ann",
+        "page": "1",
+        "limit": "20",
+    }
+
+
+async def test_find_members_returns_only_documented_fields(
+    client: Client, fake_api: FakeApi
+) -> None:
+    member = {"id": MEMBER_ID, "name": "Zażółć", "cardNumber": "M-000001"}
+    fake_api.payload = {
+        "items": [{**member, **EXTRA_MEMBER_FIELDS}],
+        "total": 1,
+        "page": 1,
+        "limit": 20,
+        "debug": "secret-debug",
+    }
+
+    result = await client.call_tool("find_members", {"search": "zażółć"})
+
+    assert not result.is_error
+    assert result.structured_content == {"items": [member], "total": 1, "page": 1, "limit": 20}
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    for leaked in (*LEAKED_VALUES, "debug", "secret-debug"):
+        assert leaked not in content.text
+
+
+async def test_find_members_returns_same_name_members_with_card_numbers(
+    client: Client, fake_api: FakeApi
+) -> None:
+    other_id = "44444444-4444-4444-8444-444444444444"
+    members = [
+        {"id": MEMBER_ID, "name": "Jan Kowalski", "cardNumber": "M-000001"},
+        {"id": other_id, "name": "Jan Kowalski", "cardNumber": "M-000002"},
+    ]
+    fake_api.payload = {"items": members, "total": 2, "page": 1, "limit": 20}
+
+    result = await client.call_tool("find_members", {"search": "jan kowalski"})
+
+    assert not result.is_error
+    assert result.structured_content == fake_api.payload
+
+
+async def test_find_members_api_error_becomes_tool_error(client: Client, fake_api: FakeApi) -> None:
+    fake_api.error = ApiError("Search is too vague", status=400)
+
+    result = await client.call_tool("find_members", {"search": "a"})
+
+    assert result.is_error
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert content.text.endswith("Search is too vague")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [{}, {"search": ""}, {"search": "a" * 101}],
+    ids=["missing", "empty", "too-long"],
+)
+async def test_find_members_invalid_search_is_rejected_before_api_call(
+    client: Client, fake_api: FakeApi, args: dict[str, Any]
+) -> None:
+    result = await client.call_tool("find_members", args)
+
+    assert result.is_error
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert "search" in content.text
+    assert fake_api.calls == []
 
 
 async def test_member_loans_without_status_sends_no_status_param(
