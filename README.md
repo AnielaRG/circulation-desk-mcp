@@ -26,8 +26,8 @@ Seven tools only read data. `borrow_book` and `return_loan` change data.
 | Tool                 | What it does                                     | API endpoint             |
 | -------------------- | ------------------------------------------------ | ------------------------ |
 | `list_overdue_loans` | Loans past their due date, longest overdue first | `GET /loans/overdue`     |
-| `list_books`         | The catalogue, sorted by title                   | `GET /books`             |
-| `get_book`           | One book by id                                   | `GET /books/:id`         |
+| `list_books`         | The catalogue, or a search by title or author    | `GET /books`             |
+| `get_book`           | One book by id, with its copy counts             | `GET /books/:id`         |
 | `find_members`       | Members by words from their name                 | `GET /members`           |
 | `get_member`         | One member by id: id, name and card number only  | `GET /members/:id`       |
 | `list_member_loans`  | A member's loans, optionally filtered by status  | `GET /members/:id/loans` |
@@ -35,9 +35,13 @@ Seven tools only read data. `borrow_book` and `return_loan` change data.
 | `borrow_book`        | Lend a free copy to a member (changes data)      | `POST /loans`            |
 | `return_loan`        | Mark a loan as returned (changes data)           | `POST /loans/:id/return` |
 
-Lists are paginated (`page`, `limit` up to 100) and return
+Lists are paginated (`page` up to 1,000,000, `limit` up to 100) and return
 `items`, `total`, `page` and `limit`. Results come back both as text and as
 structured content.
+
+`list_books` takes an optional `search` (words from the title or the author,
+1 to 100 characters), `sort` (`title`, `author` or `publishedYear`) and `order`
+(`asc` or `desc`). Each book carries `totalCopies` and `availableCopies`.
 
 ## Running it
 
@@ -96,12 +100,15 @@ src/circulation_desk_mcp/
 > The agent calls `list_overdue_loans` and groups the three overdue loans:
 > two for Anna Nowak, one for Jan Kowalski.
 
-> **Is The Time Machine available?**
+> **Czy The Time Machine jest dostępna?** (Is The Time Machine available?)
 >
-> The agent calls `list_books`, finds the book, and checks it against the
-> overdue loans. It answers that the book is not overdue, but that it cannot
-> confirm availability: no tool shows loans by book, and loans that are out but
-> not yet due are listed only per member.
+> The agent searches with `list_books` and answers that the library has one
+> copy and it is free.
+
+> **Czy mogę wypożyczyć Lalkę?** (Can I borrow Lalka?)
+>
+> The agent searches for "Lalka", the base form, and answers that the only copy
+> is on loan. It does not try to lend it.
 
 > **Jan returned Lalka.**
 >
@@ -129,14 +136,11 @@ src/circulation_desk_mcp/
 > loans", and the agent passes that reason on. The API's rules still decide
 > every write, even an approved one.
 
-The second answer still shows a gap, book availability (see
-[Known limitations](#known-limitations)). Asking for the card number is the
-intended behaviour: the agent does not choose between two people.
-
 ## Design decisions
 
 **The server calls the REST API, never the database.** Business rules (one
-active loan per copy, at most three per member) and validation stay in one
+active loan per copy, one copy of a book per member, and at most three active
+loans per member) and validation stay in one
 place, the agent gets no direct database access, and the server stays a thin
 adapter that is easy to test and replace.
 
@@ -192,10 +196,6 @@ A second hook logs every tool call to a local, uncommitted audit log.
 
 ## Known limitations
 
-- **No book availability.** The API now returns `availableCopies` and
-  `totalCopies`, but the tool descriptions do not explain them yet. Explaining
-  them is the next step in the shared
-  [roadmap](https://github.com/AnielaRG/circulation-desk/blob/main/docs/roadmap.md).
 - **stdio only.** The Streamable HTTP transport is not set up yet.
 
 ## Tested with
