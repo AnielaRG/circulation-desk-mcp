@@ -63,14 +63,14 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
 
         A book can have several copies; the library picks a free one. Tell the user its
         inventoryNumber, so they know which copy to hand over.
-        Use it only when asked to lend a specific book to a specific member. Book ids come
-        from list_books; member ids from find_members, list_overdue_loans and get_loan. If
-        you only have a name, use find_members; never guess an id. Returns the new loan: its
-        id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt and returnedAt
-        (null). Fails if the book or member does not exist, if no copy of the book is free,
-        if the member already has a copy of this book, or if the member has reached the
-        limit of active loans; the error message says which. If the call times out, the loan
-        may already exist: check list_member_loans before trying again.
+        Use it only when asked to lend a specific book to a specific member. Find the book
+        id with list_books and its search; member ids from find_members, list_overdue_loans
+        and get_loan. If you only have a name, use find_members; never guess an id. Returns
+        the new loan: its id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt
+        and returnedAt (null). Fails if the book or member does not exist, if no copy of the
+        book is free, if the member already has a copy of this book, or if the member has
+        reached the limit of active loans; the error message says which. If the call times
+        out, the loan may already exist: check list_member_loans before trying again.
         """
         try:
             loan = await api.post("/loans", {"bookId": str(book_id), "memberId": str(member_id)})

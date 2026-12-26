@@ -190,7 +190,12 @@ LOAN_ID = "33333333-3333-4333-8333-333333333333"
 # (tool name, arguments, expected API path, expected params as the tool passes them)
 TOOL_CASES = [
     ("list_overdue_loans", {}, "/loans/overdue", {"page": 1, "limit": 20}),
-    ("list_books", {}, "/books", {"page": 1, "limit": 20}),
+    (
+        "list_books",
+        {},
+        "/books",
+        {"search": None, "sort": "title", "order": "asc", "page": 1, "limit": 20},
+    ),
     ("get_book", {"book_id": BOOK_ID}, f"/books/{BOOK_ID}", None),
     ("get_member", {"member_id": MEMBER_ID}, f"/members/{MEMBER_ID}", None),
     (
@@ -431,6 +436,131 @@ async def test_member_loans_without_status_sends_no_status_param(
 
     assert not result.is_error
     assert dict(route.calls.last.request.url.params) == {"page": "1", "limit": "20"}
+
+
+async def test_list_books_sends_all_parameters(client: Client, fake_api: FakeApi) -> None:
+    result = await client.call_tool(
+        "list_books",
+        {"search": "lalka", "sort": "publishedYear", "order": "desc", "page": 2, "limit": 5},
+    )
+
+    assert not result.is_error
+    assert fake_api.calls == [
+        (
+            "/books",
+            {"search": "lalka", "sort": "publishedYear", "order": "desc", "page": 2, "limit": 5},
+        )
+    ]
+    assert fake_api.posts == []
+
+
+async def test_list_books_without_search_sends_no_search_param(
+    real_api: ApiClient, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.get("http://api.test/books").respond(json=PAYLOAD)
+
+    async with Client(create_server(real_api)) as client:
+        result = await client.call_tool("list_books", {})
+
+    assert not result.is_error
+    assert dict(route.calls.last.request.url.params) == {
+        "sort": "title",
+        "order": "asc",
+        "page": "1",
+        "limit": "20",
+    }
+
+
+async def test_list_books_sends_search_through_real_client(
+    real_api: ApiClient, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.get("http://api.test/books").respond(json=PAYLOAD)
+
+    async with Client(create_server(real_api)) as client:
+        result = await client.call_tool("list_books", {"search": "zażółć lem"})
+
+    assert not result.is_error
+    assert dict(route.calls.last.request.url.params) == {
+        "search": "zażółć lem",
+        "sort": "title",
+        "order": "asc",
+        "page": "1",
+        "limit": "20",
+    }
+
+
+@pytest.mark.parametrize(
+    "args, rejected",
+    [
+        ({"search": ""}, "search"),
+        ({"search": "a" * 101}, "search"),
+        ({"sort": "isbn"}, "sort"),
+        ({"order": "up"}, "order"),
+    ],
+    ids=["empty-search", "too-long-search", "unknown-sort", "unknown-order"],
+)
+async def test_list_books_invalid_input_is_rejected_before_api_call(
+    client: Client, fake_api: FakeApi, args: dict[str, Any], rejected: str
+) -> None:
+    result = await client.call_tool("list_books", args)
+
+    assert result.is_error
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert rejected in content.text
+    assert fake_api.calls == []
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("list_books", {}),
+        ("find_members", {"search": "ann"}),
+        ("list_member_loans", {"member_id": MEMBER_ID}),
+        ("list_overdue_loans", {}),
+    ],
+)
+async def test_page_over_the_api_limit_is_rejected_before_api_call(
+    client: Client, fake_api: FakeApi, name: str, args: dict[str, Any]
+) -> None:
+    result = await client.call_tool(name, {**args, "page": 1_000_001})
+
+    assert result.is_error
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert "page" in content.text
+    assert fake_api.calls == []
+
+
+async def test_list_books_returns_copy_counts(client: Client, fake_api: FakeApi) -> None:
+    book = {
+        "id": BOOK_ID,
+        "isbn": "9788373271890",
+        "title": "Lalka",
+        "author": "Bolesław Prus",
+        "publishedYear": None,
+        "totalCopies": 3,
+        "availableCopies": 0,
+    }
+    fake_api.payload = {"items": [book], "total": 1, "page": 1, "limit": 20}
+
+    result = await client.call_tool("list_books", {"search": "lalka"})
+
+    assert not result.is_error
+    assert result.structured_content == fake_api.payload
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert json.loads(content.text)["items"][0]["availableCopies"] == 0
+    assert json.loads(content.text)["items"][0]["totalCopies"] == 3
+
+
+async def test_get_book_returns_copy_counts(client: Client, fake_api: FakeApi) -> None:
+    fake_api.payload = {"id": BOOK_ID, "title": "Lalka", "totalCopies": 3, "availableCopies": 1}
+
+    result = await client.call_tool("get_book", {"book_id": BOOK_ID})
+
+    assert not result.is_error
+    assert result.structured_content == fake_api.payload
 
 
 COPY_ID = "14c0a7e1-4e78-4e35-9aa3-f9e5de2c6d3a"

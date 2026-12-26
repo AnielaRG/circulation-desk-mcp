@@ -6,7 +6,7 @@ from uuid import UUID
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-Page = Annotated[int, Field(ge=1, description="Page number, starting at 1.")]
+Page = Annotated[int, Field(ge=1, le=1_000_000, description="Page number, starting at 1.")]
 Limit = Annotated[int, Field(ge=1, le=100, description="Items per page, at most 100.")]
 BookId = Annotated[UUID, Field(description="The book's id (a UUID).")]
 MemberId = Annotated[UUID, Field(description="The member's id (a UUID).")]
