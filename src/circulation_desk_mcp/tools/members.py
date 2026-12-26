@@ -35,7 +35,8 @@ def register_member_tools(mcp: MCPServer, api: ApiClient) -> None:
         Use this to see what one member has borrowed; for overdue loans across all members,
         use list_overdue_loans. status is current (on loan, not yet due), overdue (on loan,
         past due) or returned; omit it for all loans. Each loan has its id, status,
-        loanedAt, dueAt, returnedAt (null until returned) and the book (id, title, author).
+        loanedAt, dueAt, returnedAt (null until returned), the book (id, title, author) and
+        the copy on loan (id, inventoryNumber).
         The response is paginated: it has items, total, page and limit; request the next
         page while page * limit < total. Fails with a not-found error if the member does
         not exist.

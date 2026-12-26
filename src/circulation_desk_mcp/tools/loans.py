@@ -19,9 +19,10 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
         """List loans that are past their due date and not yet returned, longest overdue first.
 
         Use this to find which members should return which books.
-        Each loan has its id, the book (id, title, author), the member (id, name), loanedAt and
-        dueAt as ISO 8601 timestamps. The response is paginated: it has items, total, page
-        and limit; request the next page while page * limit < total.
+        Each loan has its id, the book (id, title, author), the copy on loan (id,
+        inventoryNumber), the member (id, name), loanedAt and dueAt as ISO 8601 timestamps.
+        The response is paginated: it has items, total, page and limit; request the next
+        page while page * limit < total.
         """
         try:
             loans = await api.get("/loans/overdue", {"page": page, "limit": limit})
@@ -33,10 +34,11 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
     async def get_loan(loan_id: LoanId) -> dict[str, Any]:
         """Get one loan by its id.
 
-        Returns the loan's id, bookId, memberId, loanedAt, dueAt and returnedAt (null until
-        returned). It has no status and no book or member details: use get_book and
-        get_member for those. Fails with a not-found error if no loan has this id.
-        Loan ids come from list_overdue_loans and list_member_loans.
+        Returns the loan's id, bookId, memberId, the copy on loan (id, inventoryNumber),
+        loanedAt, dueAt and returnedAt (null until returned). It has no status and no book
+        or member details: use get_book and get_member for those. Fails with a not-found
+        error if no loan has this id. Loan ids come from list_overdue_loans and
+        list_member_loans.
         """
         try:
             loan = await api.get(f"/loans/{loan_id}")
@@ -54,15 +56,18 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
         ),
     )
     async def borrow_book(book_id: BookId, member_id: MemberId) -> dict[str, Any]:
-        """Lend a book to a member by creating a new loan. This changes data.
+        """Lend a copy of a book to a member by creating a new loan. This changes data.
 
+        A book can have several copies; the library picks a free one. Tell the user its
+        inventoryNumber, so they know which copy to hand over.
         Use it only when asked to lend a specific book to a specific member. Book ids come
         from list_books; member ids from list_overdue_loans and get_loan. If you do not
         have the member's id, ask the user instead of guessing. Returns the new loan: its
-        id, bookId, memberId, loanedAt, dueAt and returnedAt (null). Fails if the book or
-        member does not exist, if the book is already on loan, or if the member has reached
-        the limit of active loans; the error message says which. If the call times out,
-        the loan may already exist: check list_member_loans before trying again.
+        id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt and returnedAt
+        (null). Fails if the book or member does not exist, if no copy of the book is free,
+        if the member already has a copy of this book, or if the member has reached the
+        limit of active loans; the error message says which. If the call times out, the loan
+        may already exist: check list_member_loans before trying again.
         """
         try:
             loan = await api.post("/loans", {"bookId": str(book_id), "memberId": str(member_id)})
@@ -84,9 +89,9 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
 
         It cannot be undone with these tools. Use it only when asked to return a specific
         loan. Loan ids come from list_member_loans and list_overdue_loans. Returns the
-        updated loan: its id, bookId, memberId, loanedAt, dueAt and returnedAt. Fails if the
-        loan does not exist or was already returned. If the call times out, the loan may
-        already be returned: check get_loan before trying again.
+        updated loan: its id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt
+        and returnedAt. Fails if the loan does not exist or was already returned. If the
+        call times out, the loan may already be returned: check get_loan before trying again.
         """
         try:
             loan = await api.post(f"/loans/{loan_id}/return")

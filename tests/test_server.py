@@ -307,10 +307,12 @@ async def test_member_loans_without_status_sends_no_status_param(
     assert dict(route.calls.last.request.url.params) == {"page": "1", "limit": "20"}
 
 
+COPY_ID = "14c0a7e1-4e78-4e35-9aa3-f9e5de2c6d3a"
 LOAN = {
     "id": LOAN_ID,
     "bookId": BOOK_ID,
     "memberId": MEMBER_ID,
+    "copy": {"id": COPY_ID, "inventoryNumber": "C-000042"},
     "loanedAt": "2026-01-01T00:00:00Z",
     "dueAt": "2026-01-15T00:00:00Z",
     "returnedAt": None,
@@ -342,14 +344,16 @@ async def test_return_loan_posts_without_body(client: Client, fake_api: FakeApi)
 @pytest.mark.parametrize(
     "name, args, status, message",
     [
-        ("borrow_book", BORROW_ARGS, 409, "Book is already on loan"),
+        ("borrow_book", BORROW_ARGS, 409, "No copy of this book is available"),
+        ("borrow_book", BORROW_ARGS, 409, "Member already has a copy of this book"),
         ("borrow_book", BORROW_ARGS, 404, "Book not found"),
         ("borrow_book", BORROW_ARGS, 404, "Member not found"),
         ("return_loan", {"loan_id": LOAN_ID}, 409, "Loan is already returned"),
         ("return_loan", {"loan_id": LOAN_ID}, 404, "Loan not found"),
     ],
     ids=[
-        "borrow_book-409-already-on-loan",
+        "borrow_book-409-no-free-copy",
+        "borrow_book-409-member-has-copy",
         "borrow_book-404-book",
         "borrow_book-404-member",
         "return_loan-409-already-returned",

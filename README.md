@@ -31,7 +31,7 @@ Six tools only read data. `borrow_book` and `return_loan` change data.
 | `get_member`         | One member by id: id and name only               | `GET /members/:id`       |
 | `list_member_loans`  | A member's loans, optionally filtered by status  | `GET /members/:id/loans` |
 | `get_loan`           | One loan by id                                   | `GET /loans/:id`         |
-| `borrow_book`        | Lend a book to a member (changes data)           | `POST /loans`            |
+| `borrow_book`        | Lend a free copy to a member (changes data)      | `POST /loans`            |
 | `return_loan`        | Mark a loan as returned (changes data)           | `POST /loans/:id/return` |
 
 Lists are paginated (`page`, `limit` up to 100) and return
@@ -128,7 +128,7 @@ API's two gaps (see [Known limitations](#known-limitations)).
 ## Design decisions
 
 **The server calls the REST API, never the database.** Business rules (one
-active loan per book, at most three per member) and validation stay in one
+active loan per copy, at most three per member) and validation stay in one
 place, the agent gets no direct database access, and the server stays a thin
 adapter that is easy to test and replace.
 
