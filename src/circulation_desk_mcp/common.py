@@ -1,6 +1,6 @@
 """Parameter types and annotations shared by the tool modules."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from mcp.types import ToolAnnotations
@@ -14,3 +14,11 @@ LoanId = Annotated[UUID, Field(description="The loan's id (a UUID).")]
 LoanStatus = Literal["current", "overdue", "returned"]
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+
+# The only member fields that reach the model; the email address is never among them.
+MEMBER_FIELDS = ("id", "name", "cardNumber")
+
+
+def member_view(member: dict[str, Any]) -> dict[str, Any]:
+    """Return only those of MEMBER_FIELDS that are present in the API's member."""
+    return {key: member[key] for key in MEMBER_FIELDS if key in member}
