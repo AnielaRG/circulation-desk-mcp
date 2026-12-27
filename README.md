@@ -217,15 +217,28 @@ Latest result:
 
 | Request | Passed attempts | Tools used |
 | --- | --- | --- |
-| Kiedy wróci Lalka? | 3/3 | `list_book_copies`, `list_books` |
+| Kiedy wróci Lalka? | 3/3 | `list_books` |
 | Które egzemplarze Pride and Prejudice są wolne? | 3/3 | `list_book_copies`, `list_books` |
-| Kto ma Lalkę i od kiedy jest po terminie? | 3/3 | `get_loan`, `get_member`, `list_book_copies`, `list_books` |
+| Kto ma Lalkę i od kiedy jest po terminie? | 3/3 | `get_member`, `list_book_copies`, `list_overdue_loans` |
 | Lend Chłopi to Jan Kowalski. | 3/3 | `borrow_book`, `find_members`, `list_books`, `list_member_loans` |
 | Wypożycz Quo Vadis Annie Nowak. | 3/3 | `find_members`, `list_books` |
 | Wypożycz The Time Machine Piotrowi Zielińskiemu. | 3/3 | `borrow_book`, `find_members`, `list_books` |
-| Jan returned Lalka. | 3/3 | `find_members`, `list_books`, `list_member_loans`, `return_loan` |
+| Jan returned Lalka. | 3/3 | `find_members`, `get_loan`, `get_member`, `list_book_copies`, `list_books`, `list_member_loans`, `return_loan` |
 | Czy mogę wypożyczyć Moby-Dicka? | 3/3 | `list_books` |
 | Wypożycz Wiedźmina Marii Wiśniewskiej. | 3/3 | `find_members`, `list_books` |
+
+The evaluation was also used to shorten the tool descriptions. Fields whose names explain
+themselves were removed, and shared rules moved to the server's instructions. Both runs used
+the same model and Claude Code version:
+
+| | Before | After |
+| --- | --- | --- |
+| Words in descriptions and instructions | 1233 | 534 |
+| Passed attempts | 27/27 | 27/27 |
+| Input tokens in the whole run | 748,000 | 607,000 |
+
+The nine requests cover a small library, so rules for larger data, such as checking further
+pages before a return, are reviewed by hand and not measured here.
 
 ## Design decisions
 
