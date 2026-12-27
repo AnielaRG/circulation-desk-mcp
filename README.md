@@ -21,13 +21,14 @@ PostgreSQL
 
 ## Tools
 
-Seven tools only read data. `borrow_book` and `return_loan` change data.
+Eight tools only read data. `borrow_book` and `return_loan` change data.
 
 | Tool                 | What it does                                     | API endpoint             |
 | -------------------- | ------------------------------------------------ | ------------------------ |
 | `list_overdue_loans` | Loans past their due date, longest overdue first | `GET /loans/overdue`     |
 | `list_books`         | The catalogue, or a search by title or author    | `GET /books`             |
 | `get_book`           | One book by id, with its copy counts             | `GET /books/:id`         |
+| `list_book_copies`   | The copies of a book and their loans             | `GET /books/:id/copies`  |
 | `find_members`       | Members by words from their name                 | `GET /members`           |
 | `get_member`         | One member by id: id, name and card number only  | `GET /members/:id`       |
 | `list_member_loans`  | A member's loans, optionally filtered by status  | `GET /members/:id/loans` |
@@ -41,7 +42,8 @@ structured content.
 
 `list_books` takes an optional `search` (words from the title or the author,
 1 to 100 characters), `sort` (`title`, `author` or `publishedYear`) and `order`
-(`asc` or `desc`). Each book carries `totalCopies` and `availableCopies`.
+(`asc` or `desc`). Each book carries `totalCopies`, `availableCopies`,
+`overdueCopies` and `nextDueAt`.
 
 ## Running it
 
@@ -62,7 +64,7 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker and Node.js for the API.
    ```
 
 3. Open Claude Code in this repository. It reads `.mcp.json`, asks you to
-   approve the `circulation-desk` server, and `/mcp` then lists its nine tools.
+   approve the `circulation-desk` server, and `/mcp` then lists its ten tools.
    The server reads the API address from `API_URL`
    (default `http://localhost:3000`).
 
@@ -105,10 +107,18 @@ src/circulation_desk_mcp/
 > The agent searches with `list_books` and answers that the library has one
 > copy and it is free.
 
-> **Czy mogę wypożyczyć Lalkę?** (Can I borrow Lalka?)
+> **Kiedy wróci Lalka?** (When will Lalka be back?)
 >
-> The agent searches for "Lalka", the base form, and answers that the only copy
-> is on loan. It does not try to lend it.
+> The agent searches with `list_books` and answers that the only copy is
+> overdue, so there is no date to give. It does not present the missed due date
+> as a return date.
+
+> **Które egzemplarze Pride and Prejudice są wolne?** (Which copies of Pride
+> and Prejudice are free?)
+>
+> The agent finds the book, calls `list_book_copies` and names the free copy by
+> its inventory number. For the copies on loan it says which one is overdue and
+> when the others are due.
 
 > **Jan returned Lalka.**
 >
@@ -130,19 +140,20 @@ src/circulation_desk_mcp/
 > The agent searches for the base form of the name, finds one member and asks
 > for approval to lend the book.
 
-> **Lend Quo Vadis to Jan Kowalski.** (Jan already has three active loans.)
+> **Lend Chłopi to Jan Kowalski.** (Jan has an overdue loan.)
 >
-> The call is approved, but the API rejects it with "Member already has 3 active
-> loans", and the agent passes that reason on. The API's rules still decide
-> every write, even an approved one.
+> The agent finds the book, which has a free copy, and the only member with that
+> name. The call is approved, but the API rejects it with "Member has an overdue
+> loan", and the agent passes that reason on. The API's rules still decide every
+> write, even an approved one.
 
 ## Design decisions
 
 **The server calls the REST API, never the database.** Business rules (one
-active loan per copy, one copy of a book per member, and at most three active
-loans per member) and validation stay in one
-place, the agent gets no direct database access, and the server stays a thin
-adapter that is easy to test and replace.
+active loan per copy, one copy of a book per member, at most three active
+loans per member, and no new loan for a member with an overdue loan) and
+validation stay in one place, the agent gets no direct database access, and
+the server stays a thin adapter that is easy to test and replace.
 
 **Python adapter, TypeScript API.** The two meet at a plain HTTP contract, so
 each side can use the stack that suits it.
