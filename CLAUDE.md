@@ -79,7 +79,9 @@ than restating a value — a restated value goes stale silently.
   `register_<domain>_tools(mcp, api)` function that `create_server` calls; shared
   parameter types and annotations live in `common.py`.
 - Tool docstrings are written for the model: what the tool does, when to use
-  it and what it returns.
+  it and what its result does not show by itself. A rule shared by several
+  tools is written once, in the server's instructions; the rules that prevent a
+  wrong write are also repeated in `borrow_book` and `return_loan`.
 - Input constraints are declared in the signature with `Annotated` and
   Pydantic `Field`, matching the API's limits.
 - Every tool sets `open_world_hint=False`: tools act only on this library's

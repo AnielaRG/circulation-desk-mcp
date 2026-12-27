@@ -14,7 +14,11 @@ Search = Annotated[
     Field(
         min_length=1,
         max_length=100,
-        description="Words from the member's name, in any order; case and accents are ignored.",
+        description=(
+            "Words from the member's name, in their base form: "
+            '"Piotr Zieliński", not "Piotrowi Zielińskiemu". Every word must be part '
+            "of the name, in any order; case and accents are ignored."
+        ),
     ),
 ]
 
@@ -24,12 +28,8 @@ def register_member_tools(mcp: MCPServer, api: ApiClient) -> None:
     async def find_members(search: Search, page: Page = 1, limit: Limit = 20) -> dict[str, Any]:
         """Find members by name, to get the member id that other tools need.
 
-        Every word of search must be in the name. Use the base form of a name: for
-        "Piotrowi Zielińskiemu" search for "Piotr Zieliński". Each member has an id, a name and a
-        cardNumber, the number on their library card. If more than one member has the name the
-        user gave, do not choose: ask which card number is meant. Look at total, not only at
-        this page. The response is paginated: it has items, total, page and limit; request
-        the next page while page * limit < total.
+        If more than one member has the name, do not choose: ask which cardNumber is meant. Look
+        at total, not only at this page.
         """
         try:
             found = await api.get("/members", {"search": search, "page": page, "limit": limit})
@@ -44,12 +44,7 @@ def register_member_tools(mcp: MCPServer, api: ApiClient) -> None:
 
     @mcp.tool(title="Get member", annotations=READ_ONLY)
     async def get_member(member_id: MemberId) -> dict[str, Any]:
-        """Get one library member by their id.
-
-        Returns the member's id, name and cardNumber. Fails with a not-found error if no
-        member has this id. Member ids come from find_members, list_overdue_loans and
-        get_loan.
-        """
+        """Get a member's name and library card number by their id."""
         try:
             member = await api.get(f"/members/{member_id}")
         except ApiError as e:
@@ -63,16 +58,9 @@ def register_member_tools(mcp: MCPServer, api: ApiClient) -> None:
         page: Page = 1,
         limit: Limit = 20,
     ) -> dict[str, Any]:
-        """List a member's loans, newest first, optionally filtered by status.
+        """List one member's loans, newest first.
 
-        Use this to see what one member has borrowed; for overdue loans across all members,
-        use list_overdue_loans. status is current (on loan, not yet due), overdue (on loan,
-        past due) or returned; omit it for all loans. Each loan has its id, status,
-        loanedAt, dueAt, returnedAt (null until returned), the book (id, title, author) and
-        the copy on loan (id, inventoryNumber).
-        The response is paginated: it has items, total, page and limit; request the next
-        page while page * limit < total. Fails with a not-found error if the member does
-        not exist.
+        status is current (not yet due), overdue or returned; omit it for all loans.
         """
         try:
             loans = await api.get(

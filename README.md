@@ -240,8 +240,11 @@ each side can use the stack that suits it.
 
 **The tool contract is designed by hand.** Names, docstrings, parameter types
 and annotations are what the model reads, so they are treated as an interface.
-Docstrings say what a tool does, when to use it, what it returns and where its
-ids come from. Input constraints are declared with `Annotated` and Pydantic
+Descriptions tell the model what a tool does, when to use it and what its
+result does not show by itself. Rules shared by several tools are written once,
+in the server's instructions. The rules that prevent a wrong write are repeated
+in `borrow_book` and `return_loan` on purpose, because not every client passes
+the instructions to the model. Input constraints are declared with `Annotated` and Pydantic
 `Field` (page ≥ 1, limit 1–100, ids as UUIDs, status as an enum), so invalid
 input is rejected before any request is sent.
 

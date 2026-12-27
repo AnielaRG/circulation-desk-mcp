@@ -77,6 +77,10 @@ async def client(fake_api: FakeApi) -> AsyncIterator[Client]:
         yield mcp_client
 
 
+async def test_client_receives_server_instructions(client: Client) -> None:
+    assert client.instructions
+
+
 async def test_overdue_loans_declares_page_and_limit_bounds(client: Client) -> None:
     tools = (await client.list_tools()).tools
 
