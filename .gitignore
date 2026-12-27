@@ -10,6 +10,9 @@ wheels/
 .venv
 .DS_Store
 
+# Evaluation runs (raw streams and summaries)
+/evals/results/
+
 # Claude Code: local settings and the audit log
 .claude/**/*.local.*
 /.claude/audit/

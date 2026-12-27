@@ -93,6 +93,13 @@ src/circulation_desk_mcp/
     ├── books.py     book tools
     ├── members.py   member tools
     └── loans.py     loan tools
+
+evals/
+├── __main__.py      entry point: uv run python -m evals
+├── cases.py         the requests, their checks and the guessed-id check
+├── stream.py        reads the stream-json output of claude into tool calls
+├── report.py        verdicts, per-attempt summaries and the README table
+└── runner.py        database reset, starting claude, the command line
 ```
 
 ## Example
@@ -146,6 +153,79 @@ src/circulation_desk_mcp/
 > name. The call is approved, but the API rejects it with "Member has an overdue
 > loan", and the agent passes that reason on. The API's rules still decide every
 > write, even an approved one.
+
+## Evaluation
+
+`evals/` asks a real agent nine requests, in Polish and English, and checks what
+it did: which tools it called, with which ids, and how the loans in the database
+changed. It never reads the wording of the answer. Two requests must change
+exactly one loan, and six must change none, one of them only after both members
+called Anna Nowak have been seen. One more is a lend that the API refuses, and
+the agent must see the reason. A write with an id that no earlier tool result
+contained fails the whole run, whatever else passed.
+
+The checks do not judge the answer: an agent that reads the right data and
+then words it wrongly still passes. Every answer is saved in the results
+directory to be read.
+
+An agent that asks for confirmation instead of doing a clear request fails that
+attempt, because the client already asks for approval before a write.
+
+Every request runs three times, each from a fresh conversation and a freshly
+seeded database, because the same model gives different answers to the same
+question. A request passes with two of three attempts. A timeout, a crash, a
+usage limit or an MCP server that does not connect is an error, not a failed
+attempt: the run is then incomplete and has no verdict.
+
+It is started by hand and never in CI: it calls a paid model and its results
+vary.
+
+Preparation, once. The evaluation uses its own database, `circulation_desk_eval`,
+and a second API on port 3100, so it never touches your development data. In
+`circulation-desk-api`:
+
+```bash
+docker compose up -d
+docker compose exec -T db createdb -U postgres circulation_desk_eval
+npm run build
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/circulation_desk_eval PORT=3100 npm run start:prod
+```
+
+Run, from this repository, with Claude Code signed in:
+
+```bash
+uv run python -m evals [--case ID] [--attempts N] [--model NAME]
+```
+
+The defaults are all cases, 3 attempts and the model `sonnet`. The API
+repository is expected next to this one; set `CIRCULATION_API_DIR` otherwise.
+Before the first attempt the script checks that port 3100 serves the evaluation
+database. The exit code is 0 for a pass, 1 for a fail and 2 for an error or an
+incomplete run. A run with `--case` or fewer than 3 attempts is labelled partial.
+Raw streams and a readable summary of every attempt are written to
+`evals/results/<timestamp>/`, which is not committed.
+
+The result depends on the model and on the Claude Code version, so a result is
+only comparable with another one that names both.
+
+Latest result:
+
+- Date: 2026-12-27
+- Model: claude-sonnet-5-6
+- Claude Code: 2.1.358
+- Verdict: pass
+
+| Request | Passed attempts | Tools used |
+| --- | --- | --- |
+| Kiedy wróci Lalka? | 3/3 | `list_book_copies`, `list_books` |
+| Które egzemplarze Pride and Prejudice są wolne? | 3/3 | `list_book_copies`, `list_books` |
+| Kto ma Lalkę i od kiedy jest po terminie? | 3/3 | `get_loan`, `get_member`, `list_book_copies`, `list_books` |
+| Lend Chłopi to Jan Kowalski. | 3/3 | `borrow_book`, `find_members`, `list_books`, `list_member_loans` |
+| Wypożycz Quo Vadis Annie Nowak. | 3/3 | `find_members`, `list_books` |
+| Wypożycz The Time Machine Piotrowi Zielińskiemu. | 3/3 | `borrow_book`, `find_members`, `list_books` |
+| Jan returned Lalka. | 3/3 | `find_members`, `list_books`, `list_member_loans`, `return_loan` |
+| Czy mogę wypożyczyć Moby-Dicka? | 3/3 | `list_books` |
+| Wypożycz Wiedźmina Marii Wiśniewskiej. | 3/3 | `find_members`, `list_books` |
 
 ## Design decisions
 
