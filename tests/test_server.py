@@ -197,6 +197,12 @@ TOOL_CASES = [
         {"search": None, "sort": "title", "order": "asc", "page": 1, "limit": 20},
     ),
     ("get_book", {"book_id": BOOK_ID}, f"/books/{BOOK_ID}", None),
+    (
+        "list_book_copies",
+        {"book_id": BOOK_ID, "page": 2, "limit": 5},
+        f"/books/{BOOK_ID}/copies",
+        {"page": 2, "limit": 5},
+    ),
     ("get_member", {"member_id": MEMBER_ID}, f"/members/{MEMBER_ID}", None),
     (
         "list_member_loans",
@@ -212,6 +218,7 @@ TOOL_ANNOTATIONS = {
     "list_overdue_loans": ("List overdue loans", True, None, None),
     "list_books": ("List books", True, None, None),
     "get_book": ("Get book", True, None, None),
+    "list_book_copies": ("List book copies", True, None, None),
     "get_member": ("Get member", True, None, None),
     "find_members": ("Find members", True, None, None),
     "list_member_loans": ("List member loans", True, None, None),
@@ -272,6 +279,7 @@ async def test_member_loans_accepts_each_status(
     "name, id_arg",
     [
         ("get_book", "book_id"),
+        ("list_book_copies", "book_id"),
         ("get_member", "member_id"),
         ("list_member_loans", "member_id"),
         ("get_loan", "loan_id"),
@@ -563,6 +571,72 @@ async def test_get_book_returns_copy_counts(client: Client, fake_api: FakeApi) -
     assert result.structured_content == fake_api.payload
 
 
+async def test_list_books_passes_overdue_copies_and_next_due_at_through(
+    client: Client, fake_api: FakeApi
+) -> None:
+    books = [
+        {"id": BOOK_ID, "overdueCopies": 1, "nextDueAt": "2026-02-01T00:00:00Z"},
+        {"id": MEMBER_ID, "overdueCopies": 2, "nextDueAt": None},
+    ]
+    fake_api.payload = {"items": books, "total": 2, "page": 1, "limit": 20}
+
+    result = await client.call_tool("list_books", {})
+
+    assert not result.is_error
+    assert result.structured_content == fake_api.payload
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert json.loads(content.text) == fake_api.payload
+
+
+@pytest.mark.parametrize("next_due_at", ["2026-02-01T00:00:00Z", None])
+async def test_get_book_passes_overdue_copies_and_next_due_at_through(
+    client: Client, fake_api: FakeApi, next_due_at: str | None
+) -> None:
+    fake_api.payload = {
+        "id": BOOK_ID,
+        "totalCopies": 3,
+        "availableCopies": 0,
+        "overdueCopies": 1,
+        "nextDueAt": next_due_at,
+    }
+
+    result = await client.call_tool("get_book", {"book_id": BOOK_ID})
+
+    assert not result.is_error
+    assert result.structured_content == fake_api.payload
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert json.loads(content.text) == fake_api.payload
+
+
+async def test_list_book_copies_returns_free_current_and_overdue_copies(
+    client: Client, fake_api: FakeApi
+) -> None:
+    copies = [
+        {"id": "c-1", "inventoryNumber": "C-000001", "loan": None},
+        {
+            "id": "c-2",
+            "inventoryNumber": "C-000002",
+            "loan": {"id": "l-1", "dueAt": "2026-03-01T00:00:00Z", "status": "current"},
+        },
+        {
+            "id": "c-3",
+            "inventoryNumber": "C-000003",
+            "loan": {"id": "l-2", "dueAt": "2026-01-01T00:00:00Z", "status": "overdue"},
+        },
+    ]
+    fake_api.payload = {"items": copies, "total": 3, "page": 1, "limit": 20}
+
+    result = await client.call_tool("list_book_copies", {"book_id": BOOK_ID})
+
+    assert not result.is_error
+    assert result.structured_content == fake_api.payload
+    content = result.content[0]
+    assert isinstance(content, TextContent)
+    assert json.loads(content.text) == fake_api.payload
+
+
 COPY_ID = "14c0a7e1-4e78-4e35-9aa3-f9e5de2c6d3a"
 LOAN = {
     "id": LOAN_ID,
@@ -602,6 +676,7 @@ async def test_return_loan_posts_without_body(client: Client, fake_api: FakeApi)
     [
         ("borrow_book", BORROW_ARGS, 409, "No copy of this book is available"),
         ("borrow_book", BORROW_ARGS, 409, "Member already has a copy of this book"),
+        ("borrow_book", BORROW_ARGS, 409, "Member has an overdue loan"),
         ("borrow_book", BORROW_ARGS, 404, "Book not found"),
         ("borrow_book", BORROW_ARGS, 404, "Member not found"),
         ("return_loan", {"loan_id": LOAN_ID}, 409, "Loan is already returned"),
@@ -610,6 +685,7 @@ async def test_return_loan_posts_without_body(client: Client, fake_api: FakeApi)
     ids=[
         "borrow_book-409-no-free-copy",
         "borrow_book-409-member-has-copy",
+        "borrow_book-409-member-has-overdue-loan",
         "borrow_book-404-book",
         "borrow_book-404-member",
         "return_loan-409-already-returned",

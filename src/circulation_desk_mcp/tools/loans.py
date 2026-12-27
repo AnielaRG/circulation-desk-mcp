@@ -40,8 +40,8 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
         Returns the loan's id, bookId, memberId, the copy on loan (id, inventoryNumber),
         loanedAt, dueAt and returnedAt (null until returned). It has no status and no book
         or member details: use get_book and get_member for those. Fails with a not-found
-        error if no loan has this id. Loan ids come from list_overdue_loans and
-        list_member_loans.
+        error if no loan has this id. Loan ids come from list_overdue_loans,
+        list_member_loans and list_book_copies.
         """
         try:
             loan = await api.get(f"/loans/{loan_id}")
@@ -68,9 +68,11 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
         and get_loan. If you only have a name, use find_members; never guess an id. Returns
         the new loan: its id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt
         and returnedAt (null). Fails if the book or member does not exist, if no copy of the
-        book is free, if the member already has a copy of this book, or if the member has
-        reached the limit of active loans; the error message says which. If the call times
-        out, the loan may already exist: check list_member_loans before trying again.
+        book is free, if the member already has a copy of this book, if the member has an
+        overdue loan, or if the member has reached the limit of active loans; the error
+        message names only the first reason found, so do not promise that the loan will
+        work once that one is solved. If the call times out, the loan may already exist:
+        check list_member_loans before trying again.
         """
         try:
             loan = await api.post("/loans", {"bookId": str(book_id), "memberId": str(member_id)})
@@ -93,10 +95,11 @@ def register_loan_tools(mcp: MCPServer, api: ApiClient) -> None:
         It cannot be undone with these tools. Use it only when asked to return a specific
         loan. If more than one loan fits, for example because two members have the same
         name, do not choose: ask the user, with the card numbers from get_member. Loan ids
-        come from list_member_loans and list_overdue_loans. Returns the updated loan: its
-        id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt and returnedAt.
-        Fails if the loan does not exist or was already returned. If the call times out,
-        the loan may already be returned: check get_loan before trying again.
+        come from list_member_loans, list_overdue_loans and list_book_copies. Returns the
+        updated loan: its id, bookId, memberId, copy (id, inventoryNumber), loanedAt, dueAt
+        and returnedAt. Fails if the loan does not exist or was already returned. If the
+        call times out, the loan may already be returned: check get_loan before trying
+        again.
         """
         try:
             loan = await api.post(f"/loans/{loan_id}/return")
